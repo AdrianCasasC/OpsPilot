@@ -19,4 +19,17 @@ public class ChatController {
   String chat(@RequestParam String q) {
     return chat.prompt().user(q).call().content();
   }
+
+  record Medicion(String texto, Integer entrada, Integer salida) {
+  }
+
+  @GetMapping("/chat/uso")
+  Medicion uso(@RequestParam String q) {
+    var respuesta = chat.prompt().user(q).call().chatResponse();
+    var uso = respuesta.getMetadata().getUsage();
+    return new Medicion(
+        respuesta.getResult().getOutput().getText(),
+        uso.getPromptTokens(),
+        uso.getCompletionTokens());
+  }
 }
