@@ -8,3 +8,11 @@ spring:
         model: qwen3:8b
         temperature: 0.2
         think: false
+    session:
+      repository:
+        jdbc:
+          initialize-schema: always
+  datasource:
+    url: jdbc:postgresql://localhost:5432/incidencias
+    username: app
+    password: app
