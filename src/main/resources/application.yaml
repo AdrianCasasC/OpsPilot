@@ -8,6 +8,10 @@ spring:
         model: qwen3:8b
         temperature: 0.2
         think: false
+    retry: # por defecto espera minutos si Ollama está caído
+      max-attempts: 2
+      backoff:
+        initial-interval: 500ms
     session:
       repository:
         jdbc:
@@ -16,3 +20,10 @@ spring:
     url: jdbc:postgresql://localhost:5432/incidencias
     username: app
     password: app
+  sql:
+    init:
+      mode: always
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate

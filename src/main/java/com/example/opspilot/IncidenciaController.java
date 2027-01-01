@@ -1,56 +1,80 @@
 package com.example.opspilot;
 
-import org.springframework.ai.chat.client.ChatClient;
+import java.time.Instant;
+import java.util.List;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 @RestController
 @RequestMapping("/incidencias")
 class IncidenciaController {
-  private final ChatClient clasificador;
+  private final ClasificadorIncidencias clasificador;
+  private final IncidenciaService servicio;
 
-  IncidenciaController(ChatClient.Builder builder) {
-    this.clasificador = builder
-        .defaultSystem(
-            """
-                Clasificas incidencias de soporte informático a partir del texto de un usuario.
-                - titulo: resumen en español, en un máximo de 8 palabras.
-                - categoria y urgencia: según los criterios siguientes.
-
-                Criterios de categoria:
-                - HARDWARE: equipos y periféricos, también pedir uno nuevo.
-                - SOFTWARE: programas, su instalación y dudas de uso.
-                - RED: internet, wifi o VPN.
-                - ACCESOS: cuentas, contraseñas, permisos o no poder entrar en un servicio.
-                - OTROS: nada de lo anterior.
-
-                Criterios de urgencia:
-                - ALTA: no se puede usar algo necesario para trabajar, afecta a varias personas o hay un plazo de menos de una hora.
-                - MEDIA: funciona mal, pero se puede usar.
-                - BAJA: consulta, mejora o molestia sin impacto en el trabajo.
-                - Si se cumplen varios criterios, gana el más alto.
-
-                Ejemplos:
-                - "No me arranca el portátil" -> HARDWARE, ALTA
-                - "Excel se cierra de vez en cuando" -> SOFTWARE, MEDIA
-                - "¿Cómo guardo un documento en PDF?" -> SOFTWARE, BAJA
-                - "Mi cuenta está bloqueada" -> ACCESOS, ALTA
-                """)
-        .build();
+  IncidenciaController(ClasificadorIncidencias clasificador, IncidenciaService servicio) {
+    this.clasificador = clasificador;
+    this.servicio = servicio;
   }
 
-  record Peticion(String texto) {
+  record Peticion(@NotBlank @Size(max = 4000) String texto) {
   }
 
+  record Revision(@NotNull Categoria categoria, @NotNull Urgencia urgencia, @NotBlank @Size(max = 100) String revisor) {
+  }
+
+  record Respuesta(Long id, String texto, String titulo,
+      Categoria categoriaPropuesta, Urgencia urgenciaPropuesta,
+      Categoria categoriaFinal, Urgencia urgenciaFinal,
+      String revisadaPor, Instant revisadaEn,
+      String modelo, String versionPrompt, Instant creadaEn) {
+
+    static Respuesta de(Incidencia i) {
+      return new Respuesta(i.getId(), i.getTexto(), i.getTitulo(),
+          i.getCategoriaPropuesta(), i.getUrgenciaPropuesta(),
+          i.getCategoriaFinal(), i.getUrgenciaFinal(),
+          i.getRevisadaPor(), i.getRevisadaEn(),
+          i.getModelo(), i.getVersionPrompt(), i.getCreadaEn());
+    }
+  }
+
+  /** Clasifica sin guardar. Lo usan las evaluaciones. */
   @PostMapping("/clasificar")
-  Incidencia clasificar(@RequestBody Peticion peticion) {
-    return clasificador.prompt()
-        .user(peticion.texto())
-        .call()
-        .entity(Incidencia.class, spec -> spec
-            .useProviderStructuredOutput()
-            .validateSchema());
+  Clasificacion clasificar(@Valid @RequestBody Peticion peticion) {
+    return clasificador.clasificar(peticion.texto());
+  }
+
+  @PostMapping
+  @ResponseStatus(HttpStatus.CREATED)
+  Respuesta crear(@Valid @RequestBody Peticion peticion) {
+    return Respuesta.de(servicio.crear(peticion.texto()));
+  }
+
+  @GetMapping
+  List<Respuesta> ultimas() {
+    return servicio.ultimas().stream().map(Respuesta::de).toList();
+  }
+
+  @GetMapping("/{id}")
+  Respuesta buscar(@PathVariable Long id) {
+    return Respuesta.de(servicio.buscar(id));
+  }
+
+  /** Confirma o corrige la propuesta. Confirmar es enviar los mismos valores. */
+  @PutMapping("/{id}/revision")
+  Respuesta revisar(@PathVariable Long id, @Valid @RequestBody Revision revision) {
+    return Respuesta.de(servicio.revisar(id, revision.categoria(), revision.urgencia(), revision.revisor()));
   }
 }
