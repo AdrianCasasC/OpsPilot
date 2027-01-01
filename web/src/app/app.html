@@ -1,0 +1,45 @@
+<header>
+  <h1>OpsPilot</h1>
+  <button
+    type="button"
+    (click)="nuevaConversacion()"
+    [disabled]="respondiendo() || !mensajes().length"
+  >
+    Nueva conversación
+  </button>
+</header>
+
+<main #lista aria-label="Conversación">
+  @for (mensaje of mensajes(); track $index) {
+    <article [class]="mensaje.autor">
+      <h2>{{ mensaje.autor === 'usuario' ? 'Tú' : 'Asistente' }}</h2>
+      @if (mensaje.texto) {
+        <p>{{ mensaje.texto }}</p>
+      } @else if (!mensaje.aviso) {
+        <p class="espera">Pensando…</p>
+      }
+      @if (mensaje.aviso) {
+        <p class="aviso" role="alert">{{ mensaje.aviso }}</p>
+      }
+    </article>
+  } @empty {
+    <p class="vacio">Cuéntame qué te falla o qué necesitas.</p>
+  }
+</main>
+
+<form (submit)="enviar($event)">
+  <label for="pregunta">Mensaje</label>
+  <textarea
+    id="pregunta"
+    rows="2"
+    placeholder="Ej.: Excel se cierra al abrir un archivo grande"
+    [value]="borrador()"
+    (input)="borrador.set($any($event.target).value)"
+    (keydown)="alPulsarTecla($event)"
+  ></textarea>
+  @if (respondiendo()) {
+    <button type="button" (click)="detener()">Detener</button>
+  } @else {
+    <button type="submit" class="principal" [disabled]="!borrador().trim()">Enviar</button>
+  }
+</form>

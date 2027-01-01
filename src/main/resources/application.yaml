@@ -20,6 +20,9 @@ spring:
     url: jdbc:postgresql://localhost:5432/incidencias
     username: app
     password: app
+  mvc:
+    async:
+      request-timeout: 2m # límite de una respuesta en streaming
   sql:
     init:
       mode: always
